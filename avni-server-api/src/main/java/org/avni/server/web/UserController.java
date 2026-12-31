@@ -7,6 +7,7 @@ import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
 import org.avni.server.web.request.UserActivity;
+import org.avni.server.web.request.UserListContract;
 import org.springframework.transaction.annotation.Transactional;
 import org.apache.commons.validator.routines.EmailValidator;
 import org.avni.server.dao.*;
@@ -56,6 +57,7 @@ public class UserController {
     private final ResetSyncService resetSyncService;
     private final SubjectTypeRepository subjectTypeRepository;
     private final AccessControlService accessControlService;
+    private final UserListQueryService userListQueryService;
 
     private final Pattern NAME_INVALID_CHARS_PATTERN = Pattern.compile("^.*[<>=\"].*$");
 
@@ -68,7 +70,8 @@ public class UserController {
                           AccountRepository accountRepository,
                           AccountAdminRepository accountAdminRepository, ResetSyncService resetSyncService,
                           SubjectTypeRepository subjectTypeRepository,
-                          AccessControlService accessControlService) {
+                          AccessControlService accessControlService,
+                          UserListQueryService userListQueryService) {
         this.catchmentRepository = catchmentRepository;
         this.userRepository = userRepository;
         this.organisationRepository = organisationRepository;
@@ -79,6 +82,7 @@ public class UserController {
         this.resetSyncService = resetSyncService;
         this.subjectTypeRepository = subjectTypeRepository;
         this.accessControlService = accessControlService;
+        this.userListQueryService = userListQueryService;
         logger = LoggerFactory.getLogger(this.getClass());
     }
 
@@ -314,17 +318,29 @@ public class UserController {
     @GetMapping(value = "/user/search/find")
     @Transactional(readOnly = true)
     @ResponseBody
-    public Page<User> find(@RequestParam(value = "username", required = false) String username,
-                           @RequestParam(value = "name", required = false) String name,
-                           @RequestParam(value = "email", required = false) String email,
-                           @RequestParam(value = "phoneNumber", required = false) String phoneNumber,
-                           Pageable pageable) {
+    public Page<UserListContract> find(@RequestParam(value = "username", required = false) String username,
+                                       @RequestParam(value = "name", required = false) String name,
+                                       @RequestParam(value = "email", required = false) String email,
+                                       @RequestParam(value = "phoneNumber", required = false) String phoneNumber,
+                                       @RequestParam(value = "status", required = false) String status,
+                                       @RequestParam(value = "database", required = false) String database,
+                                       @RequestParam(value = "lastSyncWithinDays", required = false) Integer lastSyncWithinDays,
+                                       @RequestParam(value = "lastSyncOlderThanDays", required = false) Integer lastSyncOlderThanDays,
+                                       Pageable pageable) {
         accessControlService.checkPrivilege(PrivilegeType.EditUserConfiguration);
         Long organisationId = UserContextHolder.getUserContext().getOrganisation().getId();
-        return userRepository.findAll((root, query, builder) -> {
-            Predicate predicate = builder.equal(root.get("organisationId"), organisationId);
-            return applyUserPredicates(username, name, email, phoneNumber, root, builder, predicate);
-        }, pageable);
+        return userListQueryService.findUsers(
+                organisationId,
+                username,
+                name,
+                email,
+                phoneNumber,
+                status,
+                database,
+                lastSyncWithinDays,
+                lastSyncOlderThanDays,
+                pageable
+        );
     }
 
     private Predicate applyUserPredicates(@RequestParam(value = "username", required = false) String username, @RequestParam(value = "name", required = false) String name, @RequestParam(value = "email", required = false) String email, @RequestParam(value = "phoneNumber", required = false) String phoneNumber, Root<User> root, CriteriaBuilder builder, Predicate predicate) {
